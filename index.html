@@ -1343,6 +1343,11 @@ body{
 
           <!-- شرح العملية -->
           <div id="pay-type-hint" style="display:none;border-radius:8px;padding:8px 10px;margin-top:6px;font-size:11px;font-weight:700"></div>
+          <!-- ══ خيار سريع: سداد كاش فقط (يخفي حقول الذهب لتسريع الإدخال) ══ -->
+          <label id="pay-cash-only-row" style="display:none;align-items:center;gap:8px;margin-top:8px;padding:9px 12px;background:var(--ok-bg);border:1.5px solid var(--ok-bd);border-radius:10px;cursor:pointer;font-size:12px;font-weight:700;color:var(--ok)">
+            <input type="checkbox" id="pay-cash-only" onchange="toggleCashOnlyPay()" style="width:17px;height:17px">
+            💵 سداد كاش فقط — إخفاء حقول الذهب
+          </label>
         </div>
         <!-- ══ محتوى السداد (يظهر بعد اختيار النوع) ══ -->
         <div id="pay-content" style="display:none">
@@ -1373,7 +1378,7 @@ body{
           <div class="fr"><label>💵 نقد مدفوع (ريال)</label>
             <input type="number" id="pay-ajour" inputmode="decimal" placeholder="0" oninput="calcPaySummary();refreshGoldItemsLive()">
           </div>
-          <div class="fr" style="display:flex;flex-direction:column;gap:4px">
+          <div class="fr" id="pay-gold-section" style="display:flex;flex-direction:column;gap:4px">
             <div style="display:flex;justify-content:space-between;align-items:center">
               <label>🥇 أصناف الذهب</label>
               <button type="button" onclick="addPayGoldItem()"
@@ -1406,7 +1411,7 @@ body{
         </div>
 
         <!-- ── فرق الصافي ── -->
-        <div style="background:var(--in-bg);border:1.5px solid var(--in-bd);border-radius:var(--rb);padding:12px;margin-bottom:10px">
+        <div id="pay-netdiff-block" style="background:var(--in-bg);border:1.5px solid var(--in-bd);border-radius:var(--rb);padding:12px;margin-bottom:10px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
             <span style="font-size:12px;font-weight:800;color:var(--in)">⚖️ فرق الصافي</span>
             <span style="font-size:10px;color:var(--tx2)">يُخصم من الدين — لا يدخل الصندوق</span>
@@ -1889,8 +1894,23 @@ body{
     </div>
     <button class="btn btn-gold" style="width:100%;margin-top:8px;font-size:14px;padding:12px" onclick="addStmtCharge()">➕ إضافة المبلغ للحساب</button>
   </div>
+  <!-- ══ فترة الطباعة: من - إلى أو الكل ══ -->
+  <div id="stmt-period-panel" style="display:none;background:var(--c2);border-radius:12px;padding:12px;margin-bottom:10px;border:1.5px solid var(--b2)">
+    <div style="font-size:12px;font-weight:800;color:var(--tx1);margin-bottom:8px">🗓️ فترة كشف الحساب</div>
+    <div class="g2">
+      <div class="fr"><label>من تاريخ</label><input type="date" id="stmt-from" disabled></div>
+      <div class="fr"><label>إلى تاريخ</label><input type="date" id="stmt-to" disabled></div>
+    </div>
+    <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--tx2);margin-top:6px;cursor:pointer">
+      <input type="checkbox" id="stmt-all" checked onchange="toggleStmtPeriod()" style="width:15px;height:15px">
+      طباعة كامل السجل (بدون تحديد فترة)
+    </label>
+  </div>
   <button class="btn btn-blue" id="print-btn" style="display:none;margin-bottom:12px;border-radius:var(--rc)" onclick="printStmt()">
     🖨️ طباعة / تصدير PDF
+  </button>
+  <button class="btn btn-gold" id="print-btn-classic" style="display:none;margin-bottom:12px;border-radius:var(--rc)" onclick="printStmtClassic()">
+    🖨️ الطباعة بالتصميم الكلاسيكي
   </button>
   <!-- ══ [KS] لوحة الأعيرة الذكية ══ -->
   <div id="ks-panel" style="display:none"></div>
@@ -4124,10 +4144,24 @@ function selStmt(val,label){
   document.getElementById('stmt-d').classList.remove('open');
   const pb=document.getElementById('print-btn');
   if(pb) pb.style.display=val?'flex':'none';
+  const pbc=document.getElementById('print-btn-classic');
+  if(pbc) pbc.style.display=val?'flex':'none';
+  const pp=document.getElementById('stmt-period-panel');
+  if(pp) pp.style.display=val?'block':'none';
   // إظهار لوحة الإضافة فقط للعملاء والموردين (ليس الصناديق) — وليس للمراقب
   const cp=document.getElementById('stmt-charge-panel');
   if(cp) cp.style.display=(val && !val.startsWith('__safe__') && !val.startsWith('__emp__') && currentRole()!=='viewer')?'block':'none';
   renderStmt();
+}
+
+// ── تفعيل/تعطيل حقول الفترة حسب اختيار "طباعة الكل" ──
+function toggleStmtPeriod(){
+  const allChk = document.getElementById('stmt-all');
+  const fromEl = document.getElementById('stmt-from');
+  const toEl   = document.getElementById('stmt-to');
+  const isAll  = !allChk || allChk.checked;
+  if(fromEl) fromEl.disabled = isAll;
+  if(toEl)   toEl.disabled   = isAll;
 }
 
 function addStmtCharge(){
@@ -5340,6 +5374,23 @@ function renderInvModal(tx,editing){
             <span style="font-weight:700;color:var(--tx1)">📝 ${tx.notes}</span>
           </div>`:''}
         </div>
+        ${(tx.goldItems&&tx.goldItems.length) ? `
+        <div style="background:var(--g4);border:1.5px solid var(--g5);border-radius:10px;padding:12px;margin-bottom:10px">
+          <div style="font-size:11px;font-weight:800;color:var(--g1);margin-bottom:8px">🥇 أوزان الذهب — كل وزن لحاله (${tx.goldItems.length})</div>
+          ${tx.goldItems.map((gi,gidx)=>`
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;${gidx<tx.goldItems.length-1?'border-bottom:1px dashed var(--g5)':''}">
+              <span style="font-size:11px;color:var(--tx2)">وزن ${gidx+1} — عيار ${gi.karat||'21'}</span>
+              <span style="font-weight:800;color:var(--g1)">${fmtG(gi.weight||0)} جرام${(gi.price||0)>0?` · ${fmt(gi.price)} ر/ج`:''}</span>
+            </div>`).join('')}
+          <div style="display:flex;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1.5px solid var(--g5)">
+            <span style="font-size:11px;font-weight:800;color:var(--tx1)">إجمالي الوزن</span>
+            <span style="font-weight:900;color:var(--g1)">${fmtG(tx.goldItems.reduce((a,gi)=>a+(gi.weight||0),0))} جرام</span>
+          </div>
+        </div>` : ((tx.goldWeight||0)>0 ? `
+        <div style="background:var(--g4);border:1.5px solid var(--g5);border-radius:10px;padding:12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:11px;font-weight:700;color:var(--g1)">🥇 ذهب عيار ${tx.goldKarat||'21'}</span>
+          <span style="font-weight:900;color:var(--g1)">${fmtG(tx.goldWeight)} جرام</span>
+        </div>` : '')}
         ${_partyBal?`<div style="background:var(--c2);border-radius:10px;padding:12px;margin-bottom:10px;border:1px solid var(--b1)">
           <div style="font-size:11px;font-weight:800;color:var(--tx1);margin-bottom:8px">📊 رصيد الطرف الحالي</div>
           <div style="display:flex;justify-content:space-between">
@@ -5349,6 +5400,7 @@ function renderInvModal(tx,editing){
             </span>
           </div>
         </div>`:''}
+        <button class="btn btn-gold" style="margin-bottom:8px" onclick="shareVoucherPDF(${tx.id})">📤 طباعة / مشاركة السند PDF</button>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
           ${currentRole()==='viewer' ? '' : `<button class="btn btn-gold" onclick="startEditInv(${tx.id})">✏️ تعديل</button>
           <button class="btn btn-red btn-sm" onclick="delTxFromModal(${tx.id})">🗑️ حذف</button>`}
@@ -6018,9 +6070,28 @@ function _doPrintBalances(filterType){
 function printStmt(){
   const v=document.getElementById('stmt-v')?.value;
   if(!v){toast('⚠️ اختر جهة أولاً');return;}
-  try { _printStmtCore(v); } catch(err){ console.error('printStmt error:',err); toast('⚠️ خطأ: '+err.message); }
+  // ── فترة الطباعة: من/إلى أو الكل ──
+  const _allChk = document.getElementById('stmt-all');
+  const _isAll  = !_allChk || _allChk.checked;
+  const rangeOpts = _isAll ? null : {
+    from: document.getElementById('stmt-from')?.value || null,
+    to:   document.getElementById('stmt-to')?.value   || null,
+  };
+  try { _printStmtCore(v, rangeOpts); } catch(err){ console.error('printStmt error:',err); toast('⚠️ خطأ: '+err.message); }
 }
-function _printStmtCore(v){
+function printStmtClassic(){
+  const v=document.getElementById('stmt-v')?.value;
+  if(!v){toast('⚠️ اختر جهة أولاً');return;}
+  if(v.startsWith('__safe__')||v.startsWith('__emp__')){ toast('⚠️ التصميم الكلاسيكي متاح لكشوف العملاء والموردين فقط'); return; }
+  const _allChk = document.getElementById('stmt-all');
+  const _isAll  = !_allChk || _allChk.checked;
+  const rangeOpts = _isAll ? null : {
+    from: document.getElementById('stmt-from')?.value || null,
+    to:   document.getElementById('stmt-to')?.value   || null,
+  };
+  try { _printStmtCore(v, rangeOpts, 'classic'); } catch(err){ console.error('printStmtClassic error:',err); toast('⚠️ خطأ: '+err.message); }
+}
+function _printStmtCore(v, rangeOpts, layout){
   const _SM=getSM();
   const kN={'21':'عيار 21','18':'عيار 18','24':'عيار 24 صافي','18k':'مجوهرات 18K','14k':'مجوهرات 14K'};
   const isClient=!v.startsWith('__safe__');
@@ -6093,6 +6164,7 @@ function _printStmtCore(v){
     ).sort((a,b)=>new Date(a.date)-new Date(b.date));
     let runCash=_obEntry?(_obEntry.cash||0):0;
     let runGold24=_obEntry?(_obEntry.gold24||0):0;
+    const rowsMeta=[]; // [FIX-RANGE] لالتقاط كل صف مع تاريخه ورصيده التراكمي لأجل فلترة الفترة لاحقاً — لا يغيّر أي حساب
     const rows=txs.map(t=>{
       const dt=fmtDate(t.date);
       let dCash=0, dGold24=0;
@@ -6221,7 +6293,15 @@ function _printStmtCore(v){
         const totalPaid=(t.ajourPaid||0)+(t.discount||0)+(t.change||0)+(t.netDiff?.riyal||0)+_gcv2;
         detail=`تسوية: ${fmt(totalPaid)} ر`;
         if(_gcv2>0) detail+=`<br>🥇 ذهب كسداد: ${fmt(_gcv2)} ر`;
-        if(t.goldWeight>0&&!_gcv2) detail+=`<br>ذهب ${t.goldKarat||''}: ${fmtG(t.goldWeight)}ج`;
+        // ── عرض كل وزن ذهب لحاله بدل تجميعه بوزن واحد ──
+        const _payGoldNoPrice=(t.goldItems||[]).filter(gi=>(gi.weight||0)>0&&!((gi.price||0)>0));
+        if(_payGoldNoPrice.length>1){
+          detail+=_payGoldNoPrice.map((gi,gidx)=>`<br>⚖️ وزن ${gidx+1} عيار ${gi.karat||'21'}: ${fmtG(gi.weight)}ج`).join('');
+        } else if(_payGoldNoPrice.length===1){
+          detail+=`<br>ذهب عيار ${_payGoldNoPrice[0].karat||'21'}: ${fmtG(_payGoldNoPrice[0].weight)}ج`;
+        } else if(t.goldWeight>0&&!_gcv2){
+          detail+=`<br>ذهب ${t.goldKarat||''}: ${fmtG(t.goldWeight)}ج`;
+        }
         if(t.discount>0) detail+=`<br>خصم: ${fmt(t.discount)} ر`;
         if(t.netDiff?.riyal>0||t.netDiff?.gram>0) detail+=`<br>⚖️ فرق الصافي: ${t.netDiff.hasGram&&t.netDiff.gram>0?fmtG(t.netDiff.gram)+'ج ع'+t.netDiff.karat:fmt(t.netDiff.riyal)+' ر'}`;
         amtStr=`<span class="pos">${fmt(totalPaid)} ر</span>`;
@@ -6237,7 +6317,37 @@ function _printStmtCore(v){
         const totalPaid2=(t.ajourPaid||0)+(t.discount||0)+(t.change||0)+_scv2;
         detail=`تسوية: ${fmt(totalPaid2)} ر`+(t.discount>0?` (خصم: ${fmt(t.discount)} ر)`:'');
         if(_scv2>0) detail+=`<br>🥇 ذهب كسداد: ${fmt(_scv2)} ر`;
+        // ── عرض كل وزن ذهب لحاله بدل تجميعه بوزن واحد ──
+        const _spGoldNoPrice=(t.goldItems||[]).filter(gi=>(gi.weight||0)>0&&!((gi.price||0)>0));
+        if(_spGoldNoPrice.length>1){
+          detail+=_spGoldNoPrice.map((gi,gidx)=>`<br>⚖️ وزن ${gidx+1} عيار ${gi.karat||'21'}: ${fmtG(gi.weight)}ج`).join('');
+        } else if(_spGoldNoPrice.length===1){
+          detail+=`<br>ذهب عيار ${_spGoldNoPrice[0].karat||'21'}: ${fmtG(_spGoldNoPrice[0].weight)}ج`;
+        } else if(t.goldWeight>0&&!_scv2){
+          detail+=`<br>ذهب ${t.goldKarat||''}: ${fmtG(t.goldWeight)}ج`;
+        }
+        const _spGw24=(t.goldItems||[]).reduce((a,gi)=>a+convertTo24(gi.weight,gi.karat||'21'),0);
+        if(_spGw24>0){ wtStr=fmtG(Math.round(_spGw24*1000)/1000)+' ج'; gold24Str=wtStr; }
+        else if(t.goldWeight>0){ wtStr=fmtG(t.goldWeight)+' ج'; gold24Str=fmtG(Math.round(convertTo24(t.goldWeight,t.goldKarat||'21')*1000)/1000)+' ج'; }
         amtStr=`<span class="neg">${fmt(totalPaid2)} ر</span>`;
+      } else if(t.type==='general-receipt'||t.type==='general-payment'){
+        const _isGRec = t.type==='general-receipt';
+        const _grAmt  = (t.amount||t.ajourPaid||0)+(t.change||0);
+        detail = (t.voucherCode?`[${t.voucherCode}] `:'') + (_isGRec?'📥 سند قبض':'📤 سند صرف');
+        if(_grAmt>0) detail+=`<br>نقد: ${fmt(_grAmt)} ر`;
+        const _grItems=(t.goldItems||[]).filter(gi=>(gi.weight||0)>0);
+        if(_grItems.length>1){
+          detail+=_grItems.map((gi,gidx)=>`<br>⚖️ وزن ${gidx+1} عيار ${gi.karat||'21'}: ${fmtG(gi.weight)}ج`).join('');
+        } else if(_grItems.length===1){
+          detail+=`<br>ذهب عيار ${_grItems[0].karat||'21'}: ${fmtG(_grItems[0].weight)}ج`;
+        } else if((t.goldWeight||0)>0){
+          detail+=`<br>ذهب ${t.goldKarat||''}: ${fmtG(t.goldWeight)}ج`;
+        }
+        if(t.notes&&t.notes!=='سند قبض'&&t.notes!=='سند صرف') detail+=`<br>📝 ${t.notes}`;
+        amtStr=`<span class="${_isGRec?'pos':'neg'}">${fmt(_grAmt)} ر</span>`;
+        const _grGw24=_grItems.reduce((a,gi)=>a+convertTo24(gi.weight,gi.karat||'21'),0);
+        if(_grGw24>0){ wtStr=fmtG(Math.round(_grGw24*1000)/1000)+' ج'; gold24Str=wtStr; }
+        else if((t.goldWeight||0)>0){ wtStr=fmtG(t.goldWeight)+' ج'; gold24Str=fmtG(Math.round(convertTo24(t.goldWeight,t.goldKarat||'21')*1000)/1000)+' ج'; }
       } else if(t.type==='scrap'){
         const parts=t.scrapItems?.length?t.scrapItems.filter(si=>si.weight>0).map(si=>`${kN[si.karat]||si.karat}: ${fmtG(si.weight)}ج`):[`${kN[t.karat]||t.karat}: ${fmtG(t.weight||0)}ج`];
         const correct24=scrapTo24(t);
@@ -6303,13 +6413,34 @@ function _printStmtCore(v){
         }
       }
 
-      return `<tr><td style="white-space:nowrap">${dt.ar}<br><small>${dt.en}</small></td>
+      const _rowHtml = `<tr><td style="white-space:nowrap">${dt.ar}<br><small>${dt.en}</small></td>
         <td><b>${TLBL[t.type]||t.type}</b>${t.isDebt?'<br><small class="badge-debt">آجل</small>':''}</td>
         <td style="font-size:11px">${detail||'—'}</td>
         <td>${amtStr}</td>
         <td style="font-size:11px;white-space:nowrap">${wtStr}${gold24Str&&gold24Str!==wtStr?`<br><span style="color:#C9922A;font-size:10px">ع24: ${gold24Str}</span>`:''}</td>
         <td style="font-size:11px;white-space:nowrap">${balLabel}</td></tr>`;
+      rowsMeta.push({date:t.date, runCash, runGold24, dCash, dGold24, t, detail, html:_rowHtml});
+      return _rowHtml;
     }).join('');
+    // ── [FIX-RANGE] فلترة الفترة (من/إلى) للعرض فقط — الحسابات التراكمية أعلاه لم تتغيّر ──
+    let periodOpening = null; // {cash, gold24} — رصيد سابق محسوب لبداية الفترة إن وُجد فلتر
+    let periodClosing  = null; // {cash, gold24} — الرصيد عند نهاية الفترة المحددة
+    let rowsForPrint = rows;
+    let periodRowsMeta = rowsMeta; // [CLASSIC] نطاق الصفوف الظاهرة (كامل أو مفلتر) — يُستخدم أيضاً للتصميم الكلاسيكي
+    if(rangeOpts && (rangeOpts.from || rangeOpts.to)){
+      const fromTs = rangeOpts.from ? new Date(rangeOpts.from+'T00:00:00').getTime() : -Infinity;
+      const toTs   = rangeOpts.to   ? new Date(rangeOpts.to+'T23:59:59').getTime()   :  Infinity;
+      const preRows    = rowsMeta.filter(r=>new Date(r.date).getTime() < fromTs);
+      const periodRows = rowsMeta.filter(r=>{ const ts=new Date(r.date).getTime(); return ts>=fromTs && ts<=toTs; });
+      periodOpening = preRows.length
+        ? { cash: preRows[preRows.length-1].runCash, gold24: preRows[preRows.length-1].runGold24 }
+        : { cash: _obEntry?(_obEntry.cash||0):0, gold24: _obEntry?(_obEntry.gold24||0):0 };
+      periodClosing = periodRows.length
+        ? { cash: periodRows[periodRows.length-1].runCash, gold24: periodRows[periodRows.length-1].runGold24 }
+        : periodOpening;
+      rowsForPrint = periodRows.map(r=>r.html).join('');
+      periodRowsMeta = periodRows;
+    }
     // ── صفوف الرصيد الافتتاحي الأساسية ──
     let obRow='';
     if(_obEntry&&(Math.abs(_obEntry.cash||0)>0.01||Math.abs(_obEntry.gold24||0)>0.001)){
@@ -6345,16 +6476,40 @@ function _printStmtCore(v){
         });
       });
     }
+    // ── [FIX-RANGE] عند وجود فلتر فترة: استخدم صف "رصيد سابق للفترة" بدل الرصيد الافتتاحي الأصلي، واعرض صفوف الفترة فقط ──
+    let periodBanner = '';
+    if(periodOpening){
+      {
+        const _pCash=periodOpening.cash||0, _pGold=periodOpening.gold24||0;
+        obRow = (Math.abs(_pCash)>0.01||Math.abs(_pGold)>0.001) ? `<tr style="background:#FFF9E6;border-bottom:2px solid #C9922A">
+          <td>—<br><small>رصيد سابق</small></td>
+          <td><b>🏁 رصيد سابق للفترة</b></td>
+          <td>${Math.abs(_pCash)>0.01?`${_pCash>0?'عليه':'له'} ${fmt(Math.abs(_pCash))} ر`:''}${Math.abs(_pGold)>0.001?`<br>${fmtG(Math.abs(_pGold))} ج ع24`:''}</td>
+          <td>${Math.abs(_pCash)>0.01?`<span class="${_pCash>0?'neg':'pos'}">${fmt(Math.abs(_pCash))} ر</span>`:'—'}</td>
+          <td>${Math.abs(_pGold)>0.001?fmtG(Math.abs(_pGold))+' ج':'—'}</td>
+          <td>—</td></tr>` : '';
+      }
+      const _fromLbl = rangeOpts.from ? fmtDate(rangeOpts.from).en : 'بداية السجل';
+      const _toLbl   = rangeOpts.to   ? fmtDate(rangeOpts.to).en   : fmtDate(new Date().toISOString()).en;
+      periodBanner = `<div class="section-title" style="background:#FEF3C7;color:#92400E;border:1.5px solid #D97706">🗓️ فترة الكشف: من ${_fromLbl} إلى ${_toLbl}</div>`;
+    }
     bodyHtml=`
     <div class="bal-card ${isSettled?'settled-card':''}">
       <div class="bal-title">${isSettled?'الحساب مسدد':'الرصيد الحالي'}</div>
       ${isSettled?`<div class="settled">✅ الحساب مسدد بالكامل</div>`:balRows}
     </div>
-    <div class="section-title">تفصيل الحركات (${txs.length} عملية)</div>
+    ${periodOpening?`
+    <div class="section-title">الرصيد حتى نهاية الفترة</div>
+    <div class="bal-card">
+      <div class="bal-row"><span>نقداً</span><span class="bal-val ${(periodClosing.cash||0)>0?'neg':'pos'}">${(periodClosing.cash||0)>0?'عليه':'له'} ${fmt(Math.abs(periodClosing.cash||0))} ريال</span></div>
+      ${Math.abs(periodClosing.gold24||0)>0.001?`<div class="bal-row"><span>ذهباً (ع24)</span><span class="bal-val ${(periodClosing.gold24||0)>0?'neg':'pos'}">${(periodClosing.gold24||0)>0?'عليه':'له'} ${fmtG(Math.abs(periodClosing.gold24||0))} جرام</span></div>`:''}
+    </div>`:''}
+    ${periodBanner}
+    <div class="section-title">تفصيل الحركات (${periodOpening?rowsForPrint.split('<tr').length-1:txs.length} عملية)</div>
     <table><thead><tr><th>التاريخ</th><th>النوع</th><th>التفاصيل</th><th>المبلغ</th><th>الوزن / ع24</th><th>الرصيد المتراكم</th></tr></thead>
-    <tbody>${obRow}${rows}</tbody></table>
+    <tbody>${obRow}${periodOpening?rowsForPrint:rows}</tbody></table>
     <div class="final-summary">
-      <div class="fs-title">الملخص النهائي</div>
+      <div class="fs-title">الملخص النهائي (الرصيد الفعلي الحالي)</div>
       <div class="fs-row"><span>الرصيد النقدي</span>
         <span class="fs-val ${isSettled?'pos':(isSupp?(bal.cashOwed<0?'pos':'pos'):(bal.cashOwed>0?'neg':'pos'))}">${isSettled?'مسوى ✅':`${isSupp?(bal.cashOwed<0?'له':'له فائض'):(bal.cashOwed>0?'عليه':'له')} ${fmt(Math.abs(bal.cashOwed))} ريال`}</span></div>
       ${Math.abs(bal.goldOwedAs24||0)>0.001?(()=>{
@@ -6366,6 +6521,72 @@ function _printStmtCore(v){
           +(_g18f>0.001?`<div class="fs-row" style="padding-right:12px;opacity:.85"><span style="font-size:11px">↳ باقي سداد عيار 18</span><span class="fs-val neg" style="font-size:14px">${fmtG(_g18f)} جرام</span></div>`:'');
       })():''}
     </div>`;
+  }
+
+  // ══ [CLASSIC LAYOUT] تصميم كشف حساب كلاسيكي إضافي — خيار بديل بجانب التصميم الحديث ══
+  if(layout==='classic' && isClient){
+    const _cliRec3 = (S.clients||[]).find(c=>c.name===v);
+    const _acctNo  = _cliRec3 ? String(_cliRec3.id).slice(-6) : '—';
+    const _fromLbl2 = rangeOpts && rangeOpts.from ? fmtDate(rangeOpts.from).en : (txs[0]?fmtDate(txs[0].date).en:fmtDate(new Date().toISOString()).en);
+    const _toLbl2   = rangeOpts && rangeOpts.to   ? fmtDate(rangeOpts.to).en   : fmtDate(new Date().toISOString()).en;
+    const _obCash2 = periodOpening ? periodOpening.cash   : (_obEntry?(_obEntry.cash||0):0);
+    const _obGold2 = periodOpening ? periodOpening.gold24 : (_obEntry?(_obEntry.gold24||0):0);
+    const _clRows = periodRowsMeta.map(r=>{
+      const t=r.t;
+      const cashDebit  = r.dCash>0    ? fmt(r.dCash)      : '0.00';
+      const cashCredit = r.dCash<0    ? fmt(-r.dCash)     : '0.00';
+      const goldDebit  = r.dGold24>0  ? fmtG(r.dGold24)   : '0.00';
+      const goldCredit = r.dGold24<0  ? fmtG(-r.dGold24)  : '0.00';
+      const _dt=fmtDate(t.date);
+      const _plainDetail = (r.detail||'—').replace(/<br>/g,' — ').replace(/<[^>]+>/g,'');
+      return `<tr>
+        <td style="white-space:nowrap">${_dt.en}</td>
+        <td>${t.voucherCode||t.id}</td>
+        <td>${TLBL[t.type]||t.type}</td>
+        <td style="text-align:right">${_plainDetail}</td>
+        <td>${cashDebit}</td><td>${cashCredit}</td><td><b>${fmt(r.runCash)}</b></td>
+        <td>${goldDebit}</td><td>${goldCredit}</td><td><b>${fmtG(r.runGold24)}</b></td>
+      </tr>`;
+    }).join('');
+    const _closeCash = periodClosing ? periodClosing.cash   : bal.cashOwed;
+    const _closeGold = periodClosing ? periodClosing.gold24 : (bal.goldOwedAs24||0);
+    bodyHtml = `
+    <div class="cls-hdr">
+      <table class="cls-meta"><tr>
+        <td class="cls-lbl">من</td><td class="cls-val">${_fromLbl2}</td>
+        <td class="cls-lbl">إلى</td><td class="cls-val">${_toLbl2}</td>
+        <td class="cls-lbl2">كشف حساب الفترة</td>
+      </tr></table>
+      <table class="cls-meta"><tr>
+        <td class="cls-lbl">اسم الحساب</td><td class="cls-val">${v}</td>
+        <td class="cls-lbl">رقم الحساب</td><td class="cls-val">${_acctNo}</td>
+      </tr></table>
+      <table class="cls-meta"><tr>
+        <td class="cls-lbl">رصيد سابق</td><td class="cls-val">${fmt(_obCash2)} ر / ${fmtG(_obGold2)} ج</td>
+        <td class="cls-lbl">الذهب</td><td class="cls-val">24</td>
+        <td class="cls-lbl">المبلغ</td><td class="cls-val">ريال سعودي</td>
+      </tr></table>
+    </div>
+    <table class="cls-table">
+      <thead>
+        <tr>
+          <th rowspan="2">التاريخ</th><th rowspan="2">رقم السند</th><th rowspan="2">نوع السند</th><th rowspan="2">البيان</th>
+          <th colspan="3">المبلغ</th><th colspan="3">الذهب</th>
+        </tr>
+        <tr>
+          <th>مدين / عليكم</th><th>دائن / لكم</th><th>الرصيد</th>
+          <th>مدين / عليكم</th><th>دائن / لكم</th><th>الرصيد</th>
+        </tr>
+      </thead>
+      <tbody>${_clRows||'<tr><td colspan="10" style="text-align:center;padding:14px">لا توجد حركات ضمن هذه الفترة</td></tr>'}</tbody>
+      <tfoot>
+        <tr class="cls-total">
+          <td colspan="4">الرصيد الحالي :</td>
+          <td></td><td></td><td>${fmt(_closeCash)}</td>
+          <td></td><td></td><td>${fmtG(_closeGold)}</td>
+        </tr>
+      </tfoot>
+    </table>`;
   }
 
   const printHTML=`<!DOCTYPE html><html lang="ar" dir="rtl"><head>
@@ -6402,6 +6623,17 @@ function _printStmtCore(v){
     .fs-row:last-child{border-bottom:none}
     .fs-val{font-size:16px;font-weight:900}
     .print-btn{display:block;margin:20px auto;background:linear-gradient(135deg,#C9922A,#E8B84B);color:#1C1208;border:none;padding:12px 32px;border-radius:10px;font-family:Tajawal,sans-serif;font-size:15px;font-weight:700;cursor:pointer}
+    /* ══ [CLASSIC LAYOUT] ══ */
+    .cls-hdr{margin-bottom:12px}
+    .cls-meta{width:100%;border-collapse:collapse;margin-bottom:6px;border:1px solid #1C1208}
+    .cls-meta td{border:1px solid #1C1208;padding:5px 8px;font-size:12px}
+    .cls-lbl{background:#EFE6D0;font-weight:800;white-space:nowrap;width:1%}
+    .cls-lbl2{background:#EFE6D0;font-weight:900;text-align:center;font-size:13px}
+    .cls-val{font-weight:700}
+    .cls-table{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:14px}
+    .cls-table th,.cls-table td{border:1px solid #1C1208;padding:5px 6px;text-align:center}
+    .cls-table thead th{background:#1C1208;color:#F0C050;font-weight:800}
+    .cls-total td{background:#FFF9E6;font-weight:900;border-top:2px solid #1C1208}
     @media print{.print-btn{display:none!important}body{padding:8px}}
   </style></head><body>
   <div class="header">
@@ -6501,6 +6733,17 @@ ${'\x3cscript\x3e'}window.addEventListener("load",function(){setTimeout(function
       #_print-content .fs-row:last-child{border-bottom:none}
       #_print-content .fs-val{font-size:16px;font-weight:900}
       #_print-content .badge-debt{background:#7C3AED;color:#fff;font-size:9px;padding:1px 5px;border-radius:4px}
+      /* ══ [CLASSIC LAYOUT] ══ */
+      #_print-content .cls-hdr{margin-bottom:12px}
+      #_print-content .cls-meta{width:100%;border-collapse:collapse;margin-bottom:6px;border:1px solid #1C1208}
+      #_print-content .cls-meta td{border:1px solid #1C1208;padding:5px 8px;font-size:12px;color:#1C1208}
+      #_print-content .cls-lbl{background:#EFE6D0;font-weight:800;white-space:nowrap;width:1%}
+      #_print-content .cls-lbl2{background:#EFE6D0;font-weight:900;text-align:center;font-size:13px}
+      #_print-content .cls-val{font-weight:700}
+      #_print-content .cls-table{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:14px}
+      #_print-content .cls-table th,#_print-content .cls-table td{border:1px solid #1C1208;padding:5px 6px;text-align:center;color:#1C1208}
+      #_print-content .cls-table thead th{background:#1C1208;color:#F0C050;font-weight:800}
+      #_print-content .cls-total td{background:#FFF9E6;font-weight:900;border-top:2px solid #1C1208}
     </style>
     <div class="header">
       <h2>${title}</h2>
@@ -6616,6 +6859,84 @@ async function _generateStmtPDF(title, contentEl, shareMode){
   /* تحميل مباشر */
   pdf.save(fileName);
   toast('✅ تم تحميل PDF بنجاح');
+}
+
+/* ══════════════════════════════════════════════════════════
+   shareVoucherPDF — طباعة/مشاركة سند قبض أو صرف مفرد كـ PDF
+   (يُستخدم من شاشة عرض السند مباشرة، مثالي للمشاركة من الجوال)
+   ══════════════════════════════════════════════════════════ */
+function shareVoucherPDF(txId){
+  const tx = (S.transactions||[]).find(t=>t.id===txId);
+  if(!tx){ toast('⚠️ تعذر إيجاد السند'); return; }
+  const _isRec = tx.type==='general-receipt';
+  const dt     = fmtDate(tx.date);
+  const _amt   = (tx.amount||tx.ajourPaid||0)+(tx.change||0);
+  const _SM    = getSM();
+  const _safeLbl = _SM[tx.fromSafe||'cash']?.label || (tx.fromSafe||'الصندوق');
+  const _goldItems = (tx.goldItems||[]).filter(gi=>(gi.weight||0)>0);
+  const title = (_isRec?'سند قبض':'سند صرف') + (tx.voucherCode?` — ${tx.voucherCode}`:'');
+
+  const bodyHtml = `
+    <div class="header">
+      <h2>${_isRec?'📥 سند قبض':'📤 سند صرف'}</h2>
+      ${tx.voucherCode?`<div style="font-size:13px;font-weight:800;color:#C9922A;margin-top:4px">رقم السند: ${tx.voucherCode}</div>`:''}
+      <div class="dates">التاريخ: ${dt.ar} · ${dt.en}</div>
+    </div>
+    <div class="bal-card">
+      <div class="bal-title">تفاصيل ${_isRec?'القبض':'الصرف'}</div>
+      <div class="bal-row"><span>الطرف (${_isRec?'مِن':'إلى'})</span><span class="bal-val">${tx.client||'—'}</span></div>
+      <div class="bal-row"><span>المبلغ نقداً</span><span class="bal-val ${_isRec?'pos':'neg'}">${fmt(_amt)} ريال</span></div>
+      <div class="bal-row"><span>الصندوق</span><span class="bal-val" style="font-size:13px">🏦 ${_safeLbl}</span></div>
+      ${tx.user?`<div class="bal-row"><span>المستخدم</span><span class="bal-val" style="font-size:13px">👤 ${tx.user}</span></div>`:''}
+      ${tx.notes&&tx.notes!=='سند قبض'&&tx.notes!=='سند صرف'?`<div class="bal-row"><span>ملاحظات</span><span class="bal-val" style="font-size:13px">📝 ${tx.notes}</span></div>`:''}
+    </div>
+    ${_goldItems.length?`
+    <div class="section-title">أوزان الذهب (كل وزن لحاله)</div>
+    <table><thead><tr><th>#</th><th>العيار</th><th>الوزن (جرام)</th><th>السعر/جرام</th></tr></thead>
+    <tbody>${_goldItems.map((gi,i)=>`<tr><td>${i+1}</td><td>${gi.karat||'21'}</td><td>${fmtG(gi.weight||0)}</td><td>${(gi.price||0)>0?fmt(gi.price)+' ر':'—'}</td></tr>`).join('')}
+    <tr style="font-weight:900;background:#FDFAF3"><td colspan="2">الإجمالي</td><td>${fmtG(_goldItems.reduce((a,gi)=>a+(gi.weight||0),0))}</td><td>—</td></tr>
+    </tbody></table>` : ((tx.goldWeight||0)>0?`
+    <div class="bal-card"><div class="bal-row"><span>🥇 ذهب عيار ${tx.goldKarat||'21'}</span><span class="bal-val">${fmtG(tx.goldWeight)} جرام</span></div></div>`:'')}
+    <div class="final-summary" style="margin-top:26px">
+      <div class="fs-title">التوقيعات</div>
+      <div style="display:flex;justify-content:space-between;margin-top:22px;font-size:12px">
+        <span>توقيع المستلم: ______________</span>
+        <span>توقيع المُسلِّم: ______________</span>
+      </div>
+    </div>`;
+
+  const _content = document.createElement('div');
+  _content.id = '_v-content';
+  _content.style.cssText = 'position:fixed;left:-9999px;top:0;width:794px;background:#fff';
+  _content.innerHTML = `
+    <style>
+      #_v-content *{box-sizing:border-box}
+      #_v-content{color:#1C1208;padding:16px;font-family:'Tajawal',sans-serif;direction:rtl}
+      #_v-content .header{text-align:center;border-bottom:3px solid #C9922A;padding-bottom:14px;margin-bottom:18px}
+      #_v-content .header h2{font-size:20px;font-weight:900;color:#C9922A;margin:0}
+      #_v-content .header .dates{font-size:11px;color:#7A6540;margin-top:5px}
+      #_v-content .bal-card{border:2px solid #C9922A;border-radius:10px;padding:12px;margin-bottom:16px;background:#FDF6E3}
+      #_v-content .bal-title{font-size:14px;font-weight:900;color:#C9922A;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #E8D9AA}
+      #_v-content .bal-row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #E8D9AA;font-size:13px}
+      #_v-content .bal-row:last-child{border-bottom:none}
+      #_v-content .bal-val{font-size:15px;font-weight:900}
+      #_v-content .section-title{font-size:13px;font-weight:900;color:#1C1208;margin:14px 0 7px;padding-right:10px;border-right:4px solid #C9922A}
+      #_v-content table{width:100%;border-collapse:collapse;margin-bottom:14px;font-size:11px}
+      #_v-content th{background:#1C1208;color:#F0C050;padding:7px;text-align:right;font-weight:700}
+      #_v-content td{padding:6px 7px;border-bottom:1px solid #E8D9AA;vertical-align:top;color:#1C1208}
+      #_v-content .pos{color:#2D7A4F;font-weight:700}
+      #_v-content .neg{color:#B83232;font-weight:700}
+      #_v-content .final-summary{border:2px solid #1C1208;border-radius:10px;padding:12px;margin-top:16px;background:#FFF9E6}
+      #_v-content .fs-title{font-size:13px;font-weight:900;margin-bottom:8px;color:#1C1208}
+    </style>
+    ${bodyHtml}`;
+  document.body.appendChild(_content);
+
+  (async ()=>{
+    try{ await _generateStmtPDF(title, _content, true); }
+    catch(e){ toast('⚠️ تعذّر إنشاء السند: '+e.message); }
+    finally{ _content.remove(); }
+  })();
 }
 function fmt(n){return(Math.round((n||0)*100)/100).toLocaleString('ar-SA')}
 function fmtG(n){return(+(Math.round((n||0)*1000)/1000)).toLocaleString('ar-SA')}
@@ -7327,6 +7648,26 @@ function renderPayGoldItems(){
 }
 
 
+// ── سداد كاش فقط: يخفي حقول الذهب وفرق الصافي لتسريع إدخال سداد نقدي بحت ──
+// (لا يغيّر أي شيء في الحفظ أو الحسابات — فقط يريح الإدخال؛ نفس doPayment القديمة)
+function toggleCashOnlyPay(){
+  const chk        = document.getElementById('pay-cash-only');
+  const goldSec    = document.getElementById('pay-gold-section');
+  const netdiffSec = document.getElementById('pay-netdiff-block');
+  const isCashOnly = chk && chk.checked;
+
+  if(goldSec)    goldSec.style.display    = isCashOnly ? 'none' : 'flex';
+  if(netdiffSec) netdiffSec.style.display = isCashOnly ? 'none' : 'block';
+
+  if(isCashOnly){
+    // تفريغ أي أصناف ذهب أو فرق صافٍ مدخل مسبقاً حتى لا تُحفظ سهواً
+    if(typeof payGoldItems !== 'undefined'){ payGoldItems = []; }
+    if(typeof renderPayGoldItems === 'function') renderPayGoldItems();
+    if(typeof clearNetDiff === 'function') clearNetDiff();
+  }
+  if(typeof calcPaySummary === 'function') calcPaySummary();
+}
+
 function setPayType(type){
   currentPayType = type;
   const isReceipt = type === 'receipt';
@@ -7393,6 +7734,10 @@ function setPayType(type){
   } else {
     if(distRow) distRow.style.display='none';
   }
+
+  // إظهار خيار "سداد كاش فقط" (غير متاح لدور الموزع لأن مساره مختلف)
+  const cashOnlyRow = document.getElementById('pay-cash-only-row');
+  if(cashOnlyRow) cashOnlyRow.style.display = (currentRole()==='distributor') ? 'none' : 'flex';
 
   // تحديث عنوان الملخص
   const sumTitle = document.getElementById('pay-summary-title');
@@ -8250,6 +8595,13 @@ function doPayment(){
   clearNetDiff();
   payGoldItems = []; payGoldCounter = 0;
   renderPayGoldItems();
+  // إعادة تعيين خيار "سداد كاش فقط" وإظهار الحقول من جديد للعملية القادمة
+  const _cashOnlyChk = document.getElementById('pay-cash-only');
+  if(_cashOnlyChk) _cashOnlyChk.checked = false;
+  const _goldSec2 = document.getElementById('pay-gold-section');
+  const _ndSec2   = document.getElementById('pay-netdiff-block');
+  if(_goldSec2) _goldSec2.style.display = 'flex';
+  if(_ndSec2)   _ndSec2.style.display   = 'block';
   document.getElementById('pay-balance-box').style.display='none';
   document.getElementById('pay-summary').style.display='none';
   document.getElementById('pay-content').style.display='none';
@@ -24291,6 +24643,41 @@ function dbgRender(){
         }
       }
 
+      /* ١ب. تطابق تام في الوزن — تنبيه مباشر بغض النظر عن باقي التفاصيل
+         (نفس الشخص أو شخصين مختلفين) — بناءً على طلب صاحب المكتب */
+      function _weightAnyForDup(t){
+        if((t.items||[]).length>0) return t.items.reduce(function(s,it){return s+(parseFloat(it.weight)||0);},0);
+        if((t.goldItems||[]).length>0) return t.goldItems.reduce(function(s,gi){return s+(parseFloat(gi.weight)||0);},0);
+        return parseFloat(t.weight||t.goldWeight||0)||0;
+      }
+      var weightTxs = txs.filter(function (t) {
+        return ['sell','sell-debt','buy','buy-debt','general-receipt','general-payment'].indexOf(t.type) > -1;
+      });
+      for (var wi = 0; wi < weightTxs.length; wi++) {
+        for (var wj = wi + 1; wj < weightTxs.length; wj++) {
+          var wa = weightTxs[wi], wb = weightTxs[wj];
+          if (wa.type !== wb.type) continue; /* قارن نفس نوع العملية فقط */
+          var wKey = _pairKey(wa, wb);
+          if (confirmed[wKey]) continue;
+          if (suspects.some(function (s) { return s.id === wKey; })) continue; /* لا تكرّر زوجاً سبق رصده */
+          var wA = _weightAnyForDup(wa), wB = _weightAnyForDup(wb);
+          if (wA <= 0.001 || wB <= 0.001) continue;
+          if (Math.abs(wA - wB) <= 0.001) {
+            var sameClientW = wa.client && wb.client && wa.client === wb.client;
+            suspects.push({
+              id:       wKey,
+              type:     'duplicate',
+              severity: 'high',
+              icon:     '⚖️',
+              title:    'نفس الوزن بالضبط (' + fmtG(wA) + 'ج) — ' + _typeLabel(wa.type) + (sameClientW ? ' — لنفس الشخص' : ' — لشخصين مختلفين'),
+              detail:   'الوزن متطابق تماماً: ' + fmtG(wA) + 'ج · ' + (wa.client||'—') + ' (' + _fmtDate(wa.date) + ')  مقابل  ' + (wb.client||'—') + ' (' + _fmtDate(wb.date) + ')',
+              txA: wa, txB: wb,
+              fix: 'تأكد من عدم إدخال نفس الوزن مرتين بالخطأ — اعتمد إذا كانتا فعلاً عمليتين منفصلتين.',
+            });
+          }
+        }
+      }
+
       /* ٢. سندات القبض والصرف المكررة */
       var payTxs = txs.filter(function (t) {
         return ['payment','supplier-payment','general-receipt','general-payment'].indexOf(t.type) > -1;
@@ -24476,6 +24863,12 @@ function dbgRender(){
                 'onclick="EP.confirmReviewItem(\'' + encodeURIComponent(s.id) + '\')">✓ صحيح — اعتماد</button>' +
               (s.txRef || s.txA ? '<button class="ep-btn ep-btn-sm" style="background:var(--in-bg);border:1.5px solid var(--in-bd);color:var(--in);font-size:11px;padding:5px 12px" ' +
                 'onclick="EP.openForEdit(\'' + encodeURIComponent(s.id) + '\')">✏️ تعديل</button>' : '') +
+              (s.txA && s.txB ? (
+                '<button class="ep-btn ep-btn-sm" style="background:var(--no-bg);border:1.5px solid var(--no-bd);color:var(--no);font-size:11px;padding:5px 12px" ' +
+                  'onclick="EP.deleteSuspectTx(' + s.txA.id + ',\'' + encodeURIComponent(s.id) + '\',1)">🗑️ حذف الأولى</button>' +
+                '<button class="ep-btn ep-btn-sm" style="background:var(--no-bg);border:1.5px solid var(--no-bd);color:var(--no);font-size:11px;padding:5px 12px" ' +
+                  'onclick="EP.deleteSuspectTx(' + s.txB.id + ',\'' + encodeURIComponent(s.id) + '\',2)">🗑️ حذف الثانية</button>'
+              ) : '') +
             '</div>' +
           '</div></div>';
       }).join('');
@@ -24499,6 +24892,26 @@ function dbgRender(){
       if (typeof window.sv === 'function') try { window.sv(); } catch (e) {}
       window.toast && window.toast('✅ تم الاعتماد — لن يظهر مجدداً إلا عند تغيير بيانات العملية');
       this._renderAuditSuspects();
+    },
+
+    /* ── حذف أحد طرفي التكرار المشتبه به مباشرة من مركز المراجعة ── */
+    deleteSuspectTx: function (txId, encodedPairId, which) {
+      var doDelete = function () {
+        if (typeof window.delTx === 'function') {
+          window.delTx(txId);
+        } else if (window.S && Array.isArray(window.S.transactions)) {
+          window.S.transactions = window.S.transactions.filter(function (t) { return t.id !== txId; });
+          if (typeof window.sv === 'function') try { window.sv(); } catch (e) {}
+          if (typeof window.renderAll === 'function') try { window.renderAll(); } catch (e) {}
+        }
+        MODLOG.log('delete', 'حذف فاتورة مشتبه بتكرارها (' + (which === 1 ? 'الأولى' : 'الثانية') + ') — ID: ' + txId, null, 'محذوفة من مركز المراجعة');
+        AL.info('delete', 'حذف من مركز المراجعة — تكرار مشتبه به: ' + txId, { affected: String(txId) });
+        window.toast && window.toast('🗑️ تم حذف الفاتورة');
+        EP._renderAuditSuspects();
+      };
+      var msg = 'هل تريد فعلاً حذف هذه الفاتورة؟ هذا الإجراء لا يمكن التراجع عنه.';
+      if (typeof window.appConfirm === 'function') { window.appConfirm(msg, doDelete); }
+      else if (window.confirm(msg)) { doDelete(); }
     },
 
     /* فتح عنصر للتعديل */
